@@ -142,59 +142,16 @@ struct BlockerProbe {
     }
 };
 
-int main(int argc, char** argv) {
-    if (argc != 2) return 2;
-    int max_rank = std::stoi(argv[1]);
-    int count = 0;
-    if (!(std::cin >> count) || count <= 0 || count >= MAX_LINES) return 2;
-    BlockerProbe probe(max_rank);
-    std::vector<Tri> old(count);
-    std::set<Tri> old_set;
-    for (int id = 0; id < count; ++id) {
-        if (!(std::cin >> old[id][0] >> old[id][1] >> old[id][2])) return 2;
-        std::sort(old[id].begin(), old[id].end());
-        old_set.insert(old[id]);
-        for (int x : old[id])
-            for (int y : old[id])
-                if (x != y) {
-                    if (probe.owner[x][y] != -1) return 2;
-                    probe.owner[x][y] = id;
-                    probe.base[x].set(y);
-                }
-    }
-    probe.graph = probe.base;
-
-    std::unordered_map<Key, std::vector<int>> hit_map;
-    std::vector<std::vector<int>> threes, fours, fives;
-    for (int a = 0; a < N; ++a) {
-        for (int b = a + 1; b < N; ++b) {
-            for (int c = b + 1; c < N; ++c) {
-                Tri tri{a, b, c};
-                if (old_set.count(tri)) continue;
-                probe.examine(tri);
-                int code = 10000 * a + 100 * b + c;
-                for (const auto& ids : probe.hits) {
-                    if (ids.size() < 3) return 3;  // No 1- or 2-triangle blockers exist
-                    Key k = pack_ids(ids);
-                    if (!hit_map.count(k)) {
-                        if (ids.size() == 3) threes.push_back(ids);
-                        else if (ids.size() == 4) fours.push_back(ids);
-                        else if (ids.size() == 5) fives.push_back(ids);
-                    }
-                    hit_map[k].push_back(code);
-                }
-            }
-        }
-    }
-    for (const auto& t3 : threes)
-        if (static_cast<int>(hit_map[pack_ids(t3)].size()) >= 4) return 4;
-
-    if (max_rank <= 3) {
-        std::cout << "rank<=3 blockers=" << threes.size() << " trades=0\n";
-        return 0;
-    }
-
-    // Check 4-for-5 trades
+std::vector<Key> check_4_trades(
+    const BlockerProbe& probe,
+    const std::vector<Tri>& old,
+    const std::unordered_map<Key, std::vector<int>>& hit_map,
+    const std::vector<std::vector<int>>& threes,
+    const std::vector<std::vector<int>>& fours,
+    std::vector<std::vector<int>>& fives,
+    int max_rank,
+    std::size_t& dom4_out
+) {
     std::vector<Key> cand4;
     for (const auto& ids : fours) cand4.push_back(pack_ids(ids));
     for (size_t i = 0; i < threes.size(); ++i) {
@@ -207,7 +164,7 @@ int main(int argc, char** argv) {
     }
     std::sort(cand4.begin(), cand4.end());
     cand4.erase(std::unique(cand4.begin(), cand4.end()), cand4.end());
-    std::size_t dom4 = 0;
+    dom4_out = 0;
     for (Key key : cand4) {
         std::array<int, 4> ids{};
         Key tmp = key;
@@ -223,19 +180,24 @@ int main(int argc, char** argv) {
         std::sort(ts.begin(), ts.end());
         ts.erase(std::unique(ts.begin(), ts.end()), ts.end());
         if (ts.size() < 5) continue;
-        ++dom4;
+        ++dom4_out;
         Graph g = probe.base;
         for (int id : ids) set_triangle(g, old[id], false);
         std::vector<Tri> opts;
         for (int code : ts) opts.push_back({code / 10000, code / 100 % 100, code % 100});
-        if (find_extension(g, opts, 0, 5)) return 5;
+        if (find_extension(g, opts, 0, 5)) std::exit(5);
     }
-    if (max_rank == 4) {
-        std::cout << "rank<=4 cand4=" << cand4.size() << " dom4=" << dom4 << " trades=0\n";
-        return 0;
-    }
+    return cand4;
+}
 
-    // Check 5-for-6 trades
+int check_5_trades(
+    const BlockerProbe& probe,
+    const std::vector<Tri>& old,
+    const std::unordered_map<Key, std::vector<int>>& hit_map,
+    const std::vector<Key>& cand4,
+    const std::vector<std::vector<int>>& fives,
+    int count
+) {
     std::vector<Key> cand5;
     for (const auto& ids : fives) cand5.push_back(pack_ids(ids));
     for (Key k4 : cand4) {
@@ -277,4 +239,65 @@ int main(int argc, char** argv) {
     }
     std::cout << "rank<=5 cand5=" << cand5.size() << " dom5=" << dom5 << " trades=0\n";
     return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc != 2) return 2;
+    int max_rank = std::stoi(argv[1]);
+    int count = 0;
+    if (!(std::cin >> count) || count <= 0 || count >= MAX_LINES) return 2;
+    BlockerProbe probe(max_rank);
+    std::vector<Tri> old(count);
+    std::set<Tri> old_set;
+    for (int id = 0; id < count; ++id) {
+        if (!(std::cin >> old[id][0] >> old[id][1] >> old[id][2])) return 2;
+        std::sort(old[id].begin(), old[id].end());
+        old_set.insert(old[id]);
+        for (int x : old[id])
+            for (int y : old[id])
+                if (x != y) {
+                    if (probe.owner[x][y] != -1) return 2;
+                    probe.owner[x][y] = id;
+                    probe.base[x].set(y);
+                }
+    }
+    probe.graph = probe.base;
+
+    std::unordered_map<Key, std::vector<int>> hit_map;
+    std::vector<std::vector<int>> threes, fours, fives;
+    for (int a = 0; a < N; ++a) {
+        for (int b = a + 1; b < N; ++b) {
+            for (int c = b + 1; c < N; ++c) {
+                Tri tri{a, b, c};
+                if (old_set.count(tri)) continue;
+                probe.examine(tri);
+                int code = 10000 * a + 100 * b + c;
+                for (const auto& ids : probe.hits) {
+                    if (ids.size() < 3) return 3;
+                    Key k = pack_ids(ids);
+                    if (!hit_map.count(k)) {
+                        if (ids.size() == 3) threes.push_back(ids);
+                        else if (ids.size() == 4) fours.push_back(ids);
+                        else if (ids.size() == 5) fives.push_back(ids);
+                    }
+                    hit_map[k].push_back(code);
+                }
+            }
+        }
+    }
+    for (const auto& t3 : threes)
+        if (static_cast<int>(hit_map[pack_ids(t3)].size()) >= 4) return 4;
+
+    if (max_rank <= 3) {
+        std::cout << "rank<=3 blockers=" << threes.size() << " trades=0\n";
+        return 0;
+    }
+
+    std::size_t dom4 = 0;
+    auto cand4 = check_4_trades(probe, old, hit_map, threes, fours, fives, max_rank, dom4);
+    if (max_rank == 4) {
+        std::cout << "rank<=4 cand4=" << cand4.size() << " dom4=" << dom4 << " trades=0\n";
+        return 0;
+    }
+    return check_5_trades(probe, old, hit_map, cand4, fives, count);
 }
