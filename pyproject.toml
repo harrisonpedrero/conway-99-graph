@@ -1,0 +1,16 @@
+[project]
+name = "conway-99-graph"
+version = "0.2.0"
+description = "Spectral equivalences, modular rank bounds, and structural obstructions for Conway's 99-graph problem SRG(99,14,1,2)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "sympy>=1.12",
+]
+
+[project.optional-dependencies]
+fast-poly = [
+    "python-flint>=0.6",
+    "igraph>=0.11",
+]
